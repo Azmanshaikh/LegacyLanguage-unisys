@@ -1,0 +1,20 @@
+[
+  {
+    "id": "rate-as-percent",
+    "name": "Interest rate is a percentage",
+    "text": "Apply the supplied interest rate as a percentage of the loan balance.",
+    "mandatory": true
+  },
+  {
+    "id": "non-negative-interest",
+    "name": "Interest cannot be negative",
+    "text": "Calculated interest must be zero or greater for the supplied loan records.",
+    "mandatory": true
+  },
+  {
+    "id": "preserve-input-rate",
+    "name": "Preserve the entered rate",
+    "text": "Use the entered rate without changing or rounding the rate itself.",
+    "mandatory": false
+  }
+]

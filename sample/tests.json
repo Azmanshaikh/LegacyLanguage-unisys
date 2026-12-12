@@ -1,0 +1,26 @@
+[
+  {
+    "id": "standard-rate",
+    "name": "Standard rate sample",
+    "balance": "1000.00",
+    "rate": "5.00",
+    "expectedRate": "5.00",
+    "expectedInterest": "50.00"
+  },
+  {
+    "id": "zero-rate",
+    "name": "Zero rate sample",
+    "balance": "250.00",
+    "rate": "0.00",
+    "expectedRate": "0.00",
+    "expectedInterest": "0.00"
+  },
+  {
+    "id": "small-balance",
+    "name": "Small balance sample",
+    "balance": "12.50",
+    "rate": "8.00",
+    "expectedRate": "8.00",
+    "expectedInterest": "1.00"
+  }
+]

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f97316">
+  <title>MANGO | CLI debugger & code explainer</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/vendor/monaco/min/vs/loader.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="/" aria-label="Mango home">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 48 48"><path class="mango-fruit" d="M13 11C8 17 9 32 18 38c8 5 19 0 22-10 2-8-3-18-12-20-5-1-11 0-15 3Z"/><path class="mango-leaf" d="M23 10c3-6 10-7 15-5-2 6-7 8-14 8"/><path class="mango-stem" d="M23 13c0-3 1-5 3-7"/></svg></span>
+        <span><strong>MANGO</strong><small>CLI DEBUGGER</small></span>
+      </a>
+      <div class="workspace-label">WORKSPACE</div>
+      <nav class="navigation" aria-label="Main navigation">
+        <button class="nav-link active" data-page="workflow"><span>00</span>CLI debugger</button>
+        <button class="nav-link" data-page="project"><span>01</span>Explore code</button>
+        <button class="nav-link" data-page="chat"><span>02</span>Ask with citations</button>
+        <button class="nav-link" data-page="fixes"><span>03</span>Find a fix</button>
+        <button class="nav-link" data-page="review"><span>04</span>Review & audit</button>
+        <button class="nav-link" data-page="story"><span>05</span>Loan story</button>
+        <button class="nav-link" data-page="settings"><span>06</span>Settings</button>
+        <button class="nav-link" data-page="plans"><span>07</span>Plans</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="privacy-note"><span class="privacy-dot"></span><span id="privacy-label">Local-first workspace</span></div>
+        <div class="sidebar-caption">CODERED'26 · UNISYS PS-2</div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <section class="cli-shortcuts" aria-label="Mango CLI inputs">
+        <label class="cli-shortcut"><span>DEBUGGER</span><div class="cli-prompt"><b aria-hidden="true">›</b><input id="cli-debugger" type="text" placeholder="Tell Mango what you want debugged…" autocomplete="off" aria-label="Describe what to debug"><button type="button" data-cli-run="debugger" aria-label="Send debugger request">↵</button></div></label>
+        <label class="cli-shortcut"><span>EXPLAINER</span><div class="cli-prompt"><b aria-hidden="true">›</b><input id="cli-explainer" type="text" placeholder="Ask Mango to explain a file or code…" autocomplete="off" aria-label="Describe what to explain"><button type="button" data-cli-run="explainer" aria-label="Send explainer request">↵</button></div></label>
+        <label class="cli-shortcut"><span>OTHERS</span><div class="cli-prompt"><b aria-hidden="true">›</b><input id="cli-other" type="text" placeholder="Describe what you need in plain language…" autocomplete="off" aria-label="Describe another request"><button type="button" data-cli-run="other" aria-label="Send request">↵</button></div></label>
+      </section>
+      <header class="topbar">
+        <div><span class="eyebrow">MANGO · CLI DEBUGGER & EXPLAINER</span><h1 id="page-title">Explore your code</h1></div>
+        <div class="topbar-meta"><button id="load-datatype-demo" class="button button-small button-dark" type="button">Data-type bug demo</button><button id="load-sample" class="button button-small button-outline" type="button">Load sample project</button><span class="sample-badge" id="project-label">sample/mock data</span><span class="user-chip">Demo workspace</span></div>
+      </header>
+      <div class="guardrail-banner"><span class="shield-icon">✓</span><span><strong>Your rules come first:</strong> fixes that break a mandatory constraint are blocked, whatever their score.</span></div>
+      <div id="notice" class="notice hidden" role="status"></div>
+      <section id="page-workflow" class="page active">
+        <div class="page-intro"><div><p class="eyebrow">MANGO CLI · DEBUG + EXPLAIN</p><h2>Understand the bug. See the fix.</h2><p class="muted">Paste a COBOL snippet and follow a terminal-style walkthrough: trace values, explain the failure, and review a suggested fix.</p></div><span class="tiny-label">INSPECT · EXPLAIN · DEBUG</span></div>
+        <section class="panel workflow-input-panel"><div class="panel-heading"><div><h3>Enter code</h3><span class="muted small">Paste a snippet or load the example</span></div><button id="workflow-example" class="button button-small button-outline" type="button">Use example</button></div><textarea id="workflow-code" class="workflow-code" spellcheck="false" aria-label="Enter code" placeholder="Paste code here…">01  RAW-RATE-INPUT PIC X(5).
+01  INTEREST-RATE   PIC 9V99.
+MOVE RAW-RATE-INPUT TO INTEREST-RATE
+COMPUTE INTEREST-AMOUNT = LOAN-BALANCE * INTEREST-RATE</textarea><div class="workflow-controls"><span class="muted small">Mock only · no compiler or AI service is called</span><button id="workflow-run" class="button button-dark" type="button">Start 35-second walkthrough</button></div></section>
+        <section class="panel workflow-progress-panel"><div class="workflow-progress-head"><div><span class="tiny-label">LIVE WALKTHROUGH</span><strong id="workflow-clock">Ready when you are</strong></div><span id="workflow-percent" class="workflow-percent">0%</span></div><div class="workflow-progress-track"><div id="workflow-progress" class="workflow-progress-fill"></div></div><div class="workflow-live-code"><div class="workflow-live-code-head"><strong>Code under inspection</strong><span id="workflow-focus">Waiting to start</span></div><pre id="workflow-code-view" class="workflow-code-view">Your submitted code will appear here as the walkthrough runs.</pre></div><div id="workflow-steps" class="workflow-steps">
+          <article class="workflow-step" data-step="0"><span class="workflow-step-number">01</span><div><small>SCAN · 0:05</small><h3>Read and map the code</h3><p>We’ll trace the input, fields, and calculation path.</p></div><span class="workflow-step-status">WAITING</span></article>
+          <article class="workflow-step" data-step="1"><span class="workflow-step-number">02</span><div><small>FIND · 0:12</small><h3>Check for likely bugs</h3><p>We’ll surface a suspected issue in the snippet.</p></div><span class="workflow-step-status">WAITING</span></article>
+          <article class="workflow-step" data-step="2"><span class="workflow-step-number">03</span><div><small>EXPLAIN · 0:22</small><h3>Tell the issue as a story</h3><p>Follow the value from input to the wrong result.</p></div><span class="workflow-step-status">WAITING</span></article>
+          <article class="workflow-step" data-step="3"><span class="workflow-step-number">04</span><div><small>DEBUG · 0:35</small><h3>Show a suggested fix</h3><p>The mock run ends with a proposed correction.</p></div><span class="workflow-step-status">WAITING</span></article>
+        </div><div id="workflow-result" class="workflow-result hidden" aria-live="polite"></div></section>
+      </section>
+
+      <section id="page-project" class="page">
+        <div class="page-intro"><div><p class="eyebrow">STAGE 01 · GET TO KNOW YOUR CODE</p><h2>One codebase, made navigable.</h2><p class="muted">Explore the supported COBOL subset: paragraphs, PERFORM calls, COPY books and data items.</p></div><label class="button button-dark upload-button">Share project ZIP<input id="zip-input" type="file" accept=".zip,application/zip" hidden></label></div>
+        <div class="explorer-grid">
+          <section class="panel file-panel"><div class="panel-heading"><div><h3>Project files</h3><span class="muted small" id="file-count"></span></div><span class="tiny-label">COBOL SUBSET</span></div><div id="file-list" class="file-list"></div></section>
+          <section class="panel code-panel"><div class="panel-heading"><div><h3 id="active-file-name">Source preview</h3><span class="muted small">Read-only · Monaco editor</span></div><span class="language-pill">COBOL</span></div><div id="editor" class="editor"></div><textarea id="editor-fallback" class="editor-fallback" readonly aria-label="COBOL source"></textarea></section>
+        </div>
+        <section class="panel graph-panel"><div class="panel-heading"><div><h3>Symbol map</h3><span class="muted small">Extracted from the current project subset</span></div><span class="tiny-label">STATIC ANALYSIS</span></div><div id="symbol-graph" class="symbol-graph"></div></section>
+      </section>
+
+      <section id="page-chat" class="page">
+        <div class="page-intro"><div><p class="eyebrow">STAGE 01 · BUILD CONTEXT</p><h2>Ask about the code.</h2><p class="muted">Answers use retrieved source and rule excerpts. Every citation points to a file and line.</p></div><span class="tiny-label">OFFLINE RETRIEVAL AVAILABLE</span></div>
+        <div class="chat-layout"><section class="panel chat-panel"><div class="panel-heading"><div><h3>Project assistant</h3><span class="muted small">Evidence first, no invented answers</span></div><label class="toggle-label"><input id="chat-local-toggle" type="checkbox"> Local AI only</label></div><div id="chat-thread" class="chat-thread"><div class="chat-welcome"><span class="assistant-avatar">Y</span><div><strong>Ask a question about this COBOL project</strong><p class="muted">For example: “Where is the interest rate applied?”</p></div></div></div><form id="chat-form" class="chat-form"><input id="chat-question" required placeholder="Ask about a paragraph, data item, or rule…" autocomplete="off"><button class="button button-dark" type="submit">Ask</button></form></section></div>
+      </section>
+
+      <section id="page-fixes" class="page">
+        <div class="page-intro"><div><p class="eyebrow">STAGE 02 · FIND THE BEST FIX</p><h2>Compare before you change.</h2><p class="muted">Bundled sample candidates are compiled and tested against the bundled regression cases.</p></div><button id="run-fixes" class="button button-dark" disabled>Run 3 candidates</button></div>
+        <div id="fix-guidance" class="empty-state hidden" role="status"><p id="fix-guidance-text"></p><button class="button button-dark load-sample" type="button">Load verified sample project</button></div>
+        <div id="sample-bug-card" class="bug-card"><span id="sample-bug-tag" class="bug-tag">SEEDED BUG · SAMPLE ONLY</span><h3 id="sample-bug-title">Interest is calculated without percentage conversion.</h3><p id="sample-bug-desc" class="muted">This verified demo fix applies only to the bundled loan program and its sample tests. Uploaded code is never changed by these suggestions.</p><div class="code-quote"><code id="sample-bug-code">COMPUTE INTEREST-AMOUNT = LOAN-BALANCE * INTEREST-RATE</code></div></div>
+        <div id="score-legend" class="score-legend"><span>MEASURED RANKING</span><span>Compile <b id="weight-compile-display">30%</b></span><span>Tests <b id="weight-tests-display">50%</b></span><span>Rules <b id="weight-rules-display">20%</b></span><span class="muted">Scores appear only after real compilation and tests.</span></div>
+        <div id="fix-cards" class="fix-cards"><div class="empty-state">Run the three candidates to see real compile and test output.</div></div>
+      </section>
+
+      <section id="page-review" class="page">
+        <div class="page-intro"><div><p class="eyebrow">STAGE 03 · YOU STAY IN CONTROL</p><h2>Review every decision.</h2><p class="muted">Nothing is applied without approval. Accept requires a successful compile, passing tests, and no mandatory-rule violation.</p></div><button id="run-regression" class="button button-outline">Run final regression</button></div>
+        <div class="review-grid"><section class="panel"><div class="panel-heading"><div><h3>Candidate diff</h3><span class="muted small">Added and removed lines</span></div></div><div id="review-guidance" class="empty-state hidden" role="status"></div><div id="review-diff" class="diff-view"><div class="empty-state">Run candidates and select a fix to review its diff.</div></div><div class="review-actions"><button id="accept-fix" class="button button-dark" disabled>Accept fix</button><button id="reject-fix" class="button button-outline" disabled>Reject fix</button><button id="revert-fix" class="button button-outline" disabled>Revert last accepted</button></div></section><section class="panel"><div class="panel-heading"><div><h3>Final regression</h3><span class="muted small">Tests the active source; unaccepted candidates are not applied</span></div></div><div id="regression-result" class="result-area"><div class="empty-state">No regression run yet.</div></div></section></div>
+        <section class="panel audit-panel"><div class="panel-heading"><div><h3>Audit trail</h3><span class="muted small" id="audit-storage">Checking storage…</span></div><button id="refresh-audit" class="button button-small button-outline">Refresh</button></div><div id="audit-list" class="audit-list"></div></section>
+      </section>
+
+      <section id="page-story" class="page">
+        <div class="page-intro"><div><p class="eyebrow">STORY MODE · SAMPLE RECORD</p><h2>Follow one loan through the code.</h2><p class="muted">Every scene and replay is run against the bundled sample COBOL program. Select a record, then click Run story; changing records clears stale results.</p></div><label class="select-label">Loan record<select id="story-loan"></select></label></div>
+        <div id="story-guidance" class="empty-state hidden" role="status"><p id="story-guidance-text"></p><button class="button button-dark load-sample" type="button">Load sample project</button></div>
+        <div class="story-layout"><section class="panel story-panel"><div class="panel-heading"><div><h3>Program scenes</h3><span class="muted small">One record, step by step</span></div><button id="run-story" class="button button-dark" disabled>Run story</button></div><div id="story-scenes" class="story-scenes"><div class="empty-state">Select a sample record and run the program to see its scenes.</div></div></section><section class="panel"><div class="panel-heading"><div><h3>Replay buggy step</h3><span class="muted small">Compare original with each candidate</span></div></div><div id="story-replay" class="story-replay"><div class="empty-state">Run story to replay the same record under each verified candidate.</div></div></section></div>
+      </section>
+
+      <section id="page-settings" class="page">
+        <div class="page-intro"><div><p class="eyebrow">WORKSPACE CONFIGURATION</p><h2>Set the guardrails.</h2><p class="muted">Weights affect only measured candidate scores. Rule edits apply to later candidate runs in this session.</p></div></div>
+        <div class="settings-grid"><section class="panel settings-panel"><div class="panel-heading"><div><h3>Score weights</h3><span class="muted small">Percentages are normalized when scoring.</span></div></div><div class="weight-fields"><label>Compile<input id="weight-compile" type="number" min="0" max="100" value="30"></label><label>Tests<input id="weight-tests" type="number" min="0" max="100" value="50"></label><label>Rule impact<input id="weight-rules" type="number" min="0" max="100" value="20"></label></div></section><section class="panel settings-panel"><div class="panel-heading"><div><h3>Privacy & model routing</h3><span class="muted small" id="model-settings-status">Checking runtime configuration…</span></div></div><label class="setting-row"><span><strong>Local AI mode</strong><small>Use only the configured local model; otherwise local retrieval is used.</small></span><input id="local-ai-toggle" type="checkbox"></label><div id="model-routes" class="route-list"></div></section><section class="panel rules-panel"><div class="panel-heading"><div><h3>Business rules</h3><span class="muted small">Mandatory violations block acceptance.</span></div><button id="add-rule" class="button button-small button-outline">Add rule</button></div><div id="rule-list" class="rule-list"></div></section></div>
+      </section>
+
+      <section id="page-plans" class="page">
+        <div class="page-intro"><div><p class="eyebrow">ILLUSTRATIVE ONLY</p><h2>Plans for a future release.</h2><p class="muted">Unvalidated pricing. Static display only — no payments or billing are implemented.</p></div><span class="unvalidated-badge">UNVALIDATED</span></div>
+        <div class="pricing-grid"><article class="plan-card"><span class="plan-kicker">TRY IT</span><h3>Free trial</h3><div class="plan-price">Rs 0 <small>/ 30 days</small></div><ul><li>1 project</li><li>5 ranked-fix runs</li><li>Q&A with citations</li><li>Usage-capped</li></ul></article><article class="plan-card"><span class="plan-kicker">INDIVIDUAL</span><h3>Developer</h3><div class="plan-price">Rs 799 <small>/ month</small></div><ul><li>3 projects</li><li>50 runs / month</li><li>Story mode</li></ul></article><article class="plan-card"><span class="plan-kicker">COLLABORATION</span><h3>Team</h3><div class="plan-price">Rs 1,999 <small>/ user / month</small></div><ul><li>Unlimited projects</li><li>Shared quota</li><li>Audit trail and roles</li></ul></article><article class="plan-card"><span class="plan-kicker">DATA CONTROL</span><h3>Enterprise</h3><div class="plan-price">Custom quote</div><ul><li>Self-hosted</li><li>Local models</li><li>For banks needing data control</li></ul></article></div>
+      </section>
+  <footer class="footer">MANGO <span>CLI debugger & explainer · Limited COBOL subset</span></footer>
+    </main>
+  </div>
+  <div id="popup-modal" class="popup-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="popup-title">
+    <div class="popup-card">
+      <div class="popup-header">
+        <div>
+          <span id="popup-kicker" class="eyebrow">FLOWCHART NODE</span>
+          <h3 id="popup-title">Step details</h3>
+        </div>
+        <button id="popup-close" class="button button-small button-outline" type="button" aria-label="Close popup">Close</button>
+      </div>
+      <div id="popup-body" class="popup-body"></div>
+    </div>
+  </div>
+  <script src="/app.js"></script>
+</body>
+</html>

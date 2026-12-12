@@ -1,0 +1,7 @@
+       01 RAW-BALANCE-INPUT   PIC X(10).
+       01 RAW-RATE-INPUT      PIC X(6).
+       01 LOAN-BALANCE        PIC 9(7)V99.
+       01 INTEREST-RATE       PIC 9(2)V99.
+       01 INTEREST-AMOUNT     PIC 9(7)V99.
+       01 DISPLAY-INTEREST    PIC Z,ZZZ,ZZ9.99.
+       01 INPUT-STATUS        PIC X(16).

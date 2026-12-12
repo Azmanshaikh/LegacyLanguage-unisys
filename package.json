@@ -1,0 +1,20 @@
+{
+  "name": "yapbyte-alphonso",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A COBOL maintenance prototype for CODERED'26",
+  "bin": {
+    "mango": "./bin/mango.js"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "seed": "node scripts/seed.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "jszip": "^3.10.1",
+    "monaco-editor": "^0.52.2",
+    "pg": "^8.13.1"
+  }
+}
