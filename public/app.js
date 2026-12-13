@@ -617,6 +617,8 @@ function renderHealth(health) {
   byId("privacy-label").textContent = health.localModel === "Configured" ? "Local model configured" : "Local retrieval available";
   byId("model-settings-status").textContent = health.model;
   byId("model-routes").innerHTML = [
+    `Base LLM model: COBOL-Coder-7B (intended model)`,
+    `Active response mode: ${escapeHtml(health.model)}`,
     `Fast chat model: ${escapeHtml(health.routes.fast || "not configured")}`,
     `Fix-writing model: ${escapeHtml(health.routes.strong || "not configured")}`,
     `Independent review model: ${escapeHtml(health.routes.review || "not configured")}`,
