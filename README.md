@@ -74,6 +74,13 @@ The seed command creates the `vector` extension and schema, then inserts the bun
 | `REVIEW_MODEL_NAME` | Optional independent candidate-review model. Its opinion never determines scores or rule impacts. |
 | `LOCAL_MODEL_BASE_URL` | Base URL for an optional local OpenAI-compatible model server. |
 | `LOCAL_MODEL_NAME` | Model name for local-only mode. |
+| `TAVUS_API_KEY` | Server-side Tavus API credential used to create video conversations. |
+| `TAVUS_REPLICA_ID` | Tavus replica used for the video call. |
+| `TAVUS_PERSONA_ID` | Tavus persona that supplies the call behavior and conversational model. |
+
+### Tavus project video calls
+
+Create a Tavus replica and persona in Tavus, then set the three `TAVUS_*` variables above in `.env`. The **Start video call** button creates a Tavus conversation on the server and embeds its returned call URL. Mango sends the currently loaded source files (up to 24 KB) and an optional opening question as that conversation's context. The Tavus API key stays on the server. Select and configure the conversational model, such as Gemini, in the Tavus persona/provider settings; Mango's `AI_BASE_URL`/`AI_API_KEY` route is used by text Q&A and is not automatically injected into Tavus. Use the usual HTTPS deployment for browser camera and microphone access.
 
 Model calls use the conventional OpenAI-compatible `chat/completions` request shape at the configured base URL; no provider URL or model name is hardcoded. A remote route uses the configured local model as fallback when available. If no model is configured, Q&A returns a local evidence summary with citations and states that it is not a generated answer; if a configured call fails, it reports the failure and falls back to local evidence. Successful model responses are cached in a bounded in-memory cache. The bundled sample fixes are deterministic templates, not claimed model outputs. Local-AI mode never calls the remote gateway.
 

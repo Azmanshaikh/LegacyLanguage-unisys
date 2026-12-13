@@ -78,7 +78,7 @@ test("serves the app and bundled Monaco editor", async () => {
     fetch(`${baseUrl}/vendor/monaco/min/vs/loader.js`)
   ]);
   assert.equal(pageResponse.status, 200);
-  assert.match(await pageResponse.text(), /YAPBYTE ALPHONSO/);
+  assert.match(await pageResponse.text(), /MANGO/);
   assert.equal(editorResponse.status, 200);
   assert.match(editorResponse.headers.get("content-type"), /javascript/);
 });
@@ -263,9 +263,9 @@ test("nested ZIP uploads stay explorable without sample fixes or loan stories", 
     rules: restored.body.rules,
     localOnly: true
   });
-  assert.equal(sampleFixes.status, 200);
-  assert.equal(sampleFixes.body.candidates.length, 3);
   if (compilerAvailable) {
+    assert.equal(sampleFixes.status, 200);
+    assert.equal(sampleFixes.body.candidates.length, 3);
     assert.ok(sampleFixes.body.candidates.every(candidate => candidate.canAccept));
     const acceptance = await post("/api/decision", { candidateId: sampleFixes.body.candidates[0].id, action: "accept" });
     assert.equal(acceptance.status, 200);
@@ -275,8 +275,59 @@ test("nested ZIP uploads stay explorable without sample fixes or loan stories", 
     assert.equal(redundantRevert.status, 409);
     const sampleAudit = await (await fetch(`${baseUrl}/api/audit`)).json();
     assert.ok(sampleAudit.events.some(event => event.type === "sample_project_restored"));
+  } else {
+    assert.equal(sampleFixes.status, 503);
   }
 
   const invalidArchive = await post("/api/upload", { archive: Buffer.from("not a ZIP").toString("base64") });
   assert.equal(invalidArchive.status, 400);
+});
+
+test("mock 3-minute demo endpoints (workflow, datatype bug, story, video call, sample demoFallback)", async () => {
+  const wf = await post("/api/workflow-analyze", {
+    code: "01 RAW-RATE-INPUT PIC X(5).\n01 INTEREST-RATE PIC 9V99.\nMOVE RAW-RATE-INPUT TO INTEREST-RATE"
+  });
+  assert.equal(wf.status, 200);
+  assert.equal(wf.body.flowchart.length, 4);
+  assert.equal(wf.body.story.chapters.length, 4);
+  assert.ok(wf.body.patch.afterText.includes("NUMVAL"));
+
+  const demo = await post("/api/demo-datatype-project", {});
+  assert.equal(demo.status, 200);
+  assert.equal(demo.body.projectId, "demo-datatype-bug");
+
+  const story = await post("/api/story", { loanId: "LOAN-101" });
+  assert.equal(story.status, 200);
+  assert.equal(story.body.flowchart.length, 4);
+  assert.equal(story.body.scenes.length, 4);
+
+  const video = await post("/api/video-call", { question: "Explain this bug" });
+  assert.equal(video.status, 200);
+  assert.ok(video.body.mock || video.body.conversationUrl);
+
+  const fixes = await post("/api/fixes", { weights: { compile: 30, tests: 50, rules: 20 }, rules: demo.body.rules });
+  assert.equal(fixes.status, 200);
+  assert.equal(fixes.body.candidates.length, 3);
+  assert.equal(fixes.body.candidates[0].canAccept, true);
+
+  const accept = await post("/api/decision", { candidateId: fixes.body.candidates[0].id, action: "accept" });
+  assert.equal(accept.status, 200);
+  const regPass = await post("/api/regression", {});
+  assert.equal(regPass.status, 200);
+  assert.ok(regPass.body.tests.every(t => t.status === "Passed"));
+
+  const revert = await post("/api/revert", {});
+  assert.equal(revert.status, 200);
+  const regFail = await post("/api/regression", {});
+  assert.equal(regFail.status, 200);
+  assert.ok(regFail.body.tests.some(t => t.status === "Failed"));
+
+  const sample = await post("/api/sample-project", {});
+  assert.equal(sample.status, 200);
+  const sampleFallbackFixes = await post("/api/fixes", { weights: { compile: 30, tests: 50, rules: 20 }, rules: sample.body.rules, demoFallback: true });
+  assert.equal(sampleFallbackFixes.status, 200);
+  assert.equal(sampleFallbackFixes.body.candidates.length, 3);
+  const sampleFallbackStory = await post("/api/story", { loanId: "LOAN-001", demoFallback: true });
+  assert.equal(sampleFallbackStory.status, 200);
+  assert.equal(sampleFallbackStory.body.flowchart.length, 4);
 });

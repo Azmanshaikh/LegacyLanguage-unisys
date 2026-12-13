@@ -424,7 +424,10 @@ button { cursor: pointer; }
 .workflow-progress-track { height: 12px; margin: 16px 0 20px; border: 2px solid var(--border); background: #e2e8f0; overflow: hidden; }
 .workflow-progress-fill { height: 100%; width: 0; background: var(--primary-blue); transition: width .35s linear; }
 .workflow-steps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.workflow-step { display: grid; grid-template-columns: 38px 1fr auto; align-items: start; gap: 12px; padding: 16px; border: 2px solid var(--divider); background: #fff; opacity: .65; transition: opacity .2s, border-color .2s, box-shadow .2s; }
+.workflow-step { display: grid; grid-template-columns: 38px 1fr auto; align-items: start; gap: 12px; padding: 16px; border: 2px solid var(--divider); background: #fff; opacity: .65; cursor: pointer; transition: opacity .2s, border-color .2s, box-shadow .2s, transform .18s var(--spring); }
+.workflow-step:hover { opacity: 1; transform: translateY(-2px); border-color: var(--primary-blue); }
+.workflow-tests-list { margin-top: 12px; background: #fff; border: 2px solid var(--border); padding: 10px 14px; }
+.workflow-apply-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 .workflow-step.is-active { opacity: 1; border-color: var(--primary-blue); box-shadow: 3px 3px 0 var(--primary-blue); }
 .workflow-step.is-done { opacity: 1; border-color: #86efac; background: #f0fdf4; }
 .workflow-step-number { display: grid; place-items: center; width: 34px; height: 34px; background: var(--ink); color: #fff; font-weight: 800; }
@@ -732,6 +735,89 @@ button { cursor: pointer; }
 
 .chat-panel {
   overflow: hidden;
+}
+
+.chat-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.video-call-panel {
+  border-top: 2px solid var(--border);
+  background: var(--surface-alt);
+}
+
+.video-call-panel iframe {
+  display: block;
+  width: 100%;
+  height: min(68vh, 680px);
+  min-height: 420px;
+  border: 0;
+  background: #111;
+}
+
+.video-call-mock {
+  padding: 20px;
+  background: var(--surface);
+  display: grid;
+  gap: 14px;
+}
+
+.video-mock-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.video-live-pill {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 900;
+  background: var(--primary-green);
+  color: #ffffff;
+  border: 2px solid var(--border);
+  padding: 3px 8px;
+}
+
+.video-mock-topic {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--primary-blue);
+}
+
+.video-mock-script {
+  display: grid;
+  gap: 10px;
+}
+
+.video-script-line {
+  padding: 12px 14px;
+  border: 2px solid var(--border);
+  border-left: 5px solid var(--primary-blue);
+  background: var(--surface-alt);
+  font-size: 13px;
+  line-height: 1.5;
+  animation: cardPopUp 0.36s var(--spring) backwards;
+  animation-delay: calc(var(--i, 0) * 140ms);
+}
+
+.history-highlight {
+  margin: 10px 0;
+  padding: 9px 12px;
+  border-left: 3px solid #d99a24;
+  border-radius: 0 8px 8px 0;
+  background: #fff7e6;
+  color: #68480e;
+  font-size: 0.86rem;
+}
+
+@media (max-width: 700px) {
+  .chat-actions { align-items: flex-end; flex-direction: column; gap: 8px; }
+  .video-call-panel iframe { min-height: 340px; }
 }
 
 .toggle-label, .select-label {

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f97316">
   <title>MANGO | CLI debugger & code explainer</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath fill='%23f97316' d='M13 11C8 17 9 32 18 38c8 5 19 0 22-10 2-8-3-18-12-20-5-1-11 0-15 3Z'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/styles.css">
   <script src="/vendor/monaco/min/vs/loader.js"></script>
 </head>
@@ -39,7 +40,7 @@
         <label class="cli-shortcut"><span>OTHERS</span><div class="cli-prompt"><b aria-hidden="true">›</b><input id="cli-other" type="text" placeholder="Describe what you need in plain language…" autocomplete="off" aria-label="Describe another request"><button type="button" data-cli-run="other" aria-label="Send request">↵</button></div></label>
       </section>
       <header class="topbar">
-        <div><span class="eyebrow">MANGO · CLI DEBUGGER & EXPLAINER</span><h1 id="page-title">Explore your code</h1></div>
+        <div><span class="eyebrow">MANGO · CLI DEBUGGER & EXPLAINER</span><h1 id="page-title">CLI debugger</h1></div>
         <div class="topbar-meta"><button id="load-datatype-demo" class="button button-small button-dark" type="button">Data-type bug demo</button><button id="load-sample" class="button button-small button-outline" type="button">Load sample project</button><span class="sample-badge" id="project-label">sample/mock data</span><span class="user-chip">Demo workspace</span></div>
       </header>
       <div class="guardrail-banner"><span class="shield-icon">✓</span><span><strong>Your rules come first:</strong> fixes that break a mandatory constraint are blocked, whatever their score.</span></div>
@@ -69,14 +70,15 @@ COMPUTE INTEREST-AMOUNT = LOAN-BALANCE * INTEREST-RATE</textarea><div class="wor
 
       <section id="page-chat" class="page">
         <div class="page-intro"><div><p class="eyebrow">STAGE 01 · BUILD CONTEXT</p><h2>Ask about the code.</h2><p class="muted">Answers use retrieved source and rule excerpts. Every citation points to a file and line.</p></div><span class="tiny-label">OFFLINE RETRIEVAL AVAILABLE</span></div>
-        <div class="chat-layout"><section class="panel chat-panel"><div class="panel-heading"><div><h3>Project assistant</h3><span class="muted small">Evidence first, no invented answers</span></div><label class="toggle-label"><input id="chat-local-toggle" type="checkbox"> Local AI only</label></div><div id="chat-thread" class="chat-thread"><div class="chat-welcome"><span class="assistant-avatar">Y</span><div><strong>Ask a question about this COBOL project</strong><p class="muted">For example: “Where is the interest rate applied?”</p></div></div></div><form id="chat-form" class="chat-form"><input id="chat-question" required placeholder="Ask about a paragraph, data item, or rule…" autocomplete="off"><button class="button button-dark" type="submit">Ask</button></form></section></div>
+        <div class="chat-layout"><section class="panel chat-panel"><div class="panel-heading"><div><h3>Project assistant</h3><span class="muted small">Evidence first, no invented answers</span></div><div class="chat-actions"><label class="toggle-label"><input id="chat-local-toggle" type="checkbox"> Local AI only</label><button id="start-video-call" class="button button-small button-outline" type="button">Start video call</button></div></div><div id="chat-thread" class="chat-thread"><div class="chat-welcome"><span class="assistant-avatar">Y</span><div><strong>Ask a question about this COBOL project</strong><p class="muted">For example: “Where is the interest rate applied?”</p></div></div></div><form id="chat-form" class="chat-form"><input id="chat-question" required placeholder="Ask about a paragraph, data item, or rule…" autocomplete="off"><button class="button button-dark" type="submit">Ask</button></form><section id="video-call-panel" class="video-call-panel hidden" aria-label="Tavus project video call"><div class="panel-heading"><div><h3>Talk through this project</h3><span class="muted small">Current project source is shared with the explainer persona for this call.</span></div><button id="end-video-call" class="button button-small button-outline" type="button">Close call</button></div><div id="video-call-mock" class="video-call-mock hidden"></div><iframe id="video-call-frame" title="Mango code explainer video call" allow="camera; microphone; fullscreen; autoplay" referrerpolicy="no-referrer"></iframe></section></section></div>
       </section>
 
       <section id="page-fixes" class="page">
         <div class="page-intro"><div><p class="eyebrow">STAGE 02 · FIND THE BEST FIX</p><h2>Compare before you change.</h2><p class="muted">Bundled sample candidates are compiled and tested against the bundled regression cases.</p></div><button id="run-fixes" class="button button-dark" disabled>Run 3 candidates</button></div>
         <div id="fix-guidance" class="empty-state hidden" role="status"><p id="fix-guidance-text"></p><button class="button button-dark load-sample" type="button">Load verified sample project</button></div>
+        <div id="fix-run-mode" class="empty-state hidden" role="status" aria-live="polite"></div>
         <div id="sample-bug-card" class="bug-card"><span id="sample-bug-tag" class="bug-tag">SEEDED BUG · SAMPLE ONLY</span><h3 id="sample-bug-title">Interest is calculated without percentage conversion.</h3><p id="sample-bug-desc" class="muted">This verified demo fix applies only to the bundled loan program and its sample tests. Uploaded code is never changed by these suggestions.</p><div class="code-quote"><code id="sample-bug-code">COMPUTE INTEREST-AMOUNT = LOAN-BALANCE * INTEREST-RATE</code></div></div>
-        <div id="score-legend" class="score-legend"><span>MEASURED RANKING</span><span>Compile <b id="weight-compile-display">30%</b></span><span>Tests <b id="weight-tests-display">50%</b></span><span>Rules <b id="weight-rules-display">20%</b></span><span class="muted">Scores appear only after real compilation and tests.</span></div>
+        <div id="score-legend" class="score-legend"><span id="score-legend-title">MEASURED RANKING</span><span>Compile <b id="weight-compile-display">30%</b></span><span>Tests <b id="weight-tests-display">50%</b></span><span>Rules <b id="weight-rules-display">20%</b></span><span id="score-legend-note" class="muted">Scores appear only after real compilation and tests.</span></div>
         <div id="fix-cards" class="fix-cards"><div class="empty-state">Run the three candidates to see real compile and test output.</div></div>
       </section>
 
