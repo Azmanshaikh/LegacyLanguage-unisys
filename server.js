@@ -21,6 +21,14 @@ const DATATYPE_COPYBOOK = "datatype-loan.cpy";
 const DATATYPE_BUG_BLOCK = "    MOVE RAW-BALANCE-INPUT TO LOAN-BALANCE\n    MOVE RAW-RATE-INPUT TO INTEREST-RATE";
 const COBOL_COMPILER = process.env.COBC_PATH || "cobc";
 const COBOL_COMPILER_DIR = process.env.COBC_PATH ? path.dirname(COBOL_COMPILER) : "";
+const DEFAULT_HF_COBOL_REPO = "Fsoft-AIC/COBOL-Coder-7B-Instruct";
+const DEFAULT_OLLAMA_MODEL = "sammcj/qwen2.5-cobol-coder-7b-instruct";
+const DEFAULT_OLLAMA_BASE_URL = "http://127.0.0.1:11434/v1";
+const MODEL_TIMEOUT_MS = Number(process.env.LOCAL_MODEL_TIMEOUT_MS || 45000);
+const runtimeModelConfig = {
+  localBaseUrl: process.env.LOCAL_MODEL_BASE_URL || "",
+  localModel: process.env.LOCAL_MODEL_NAME || ""
+};
 
 function getCompilerEnvironment() {
   if (!COBOL_COMPILER_DIR || !path.isAbsolute(COBOL_COMPILER)) return {};
@@ -495,22 +503,130 @@ function extractRuleId(lines, lineIndex) {
   return match ? match[1] : undefined;
 }
 
+function getModelRoutes(kind, localOnly) {
+  const remoteModel = kind === "strong"
+    ? process.env.STRONG_MODEL_NAME
+    : kind === "review"
+      ? process.env.REVIEW_MODEL_NAME
+      : process.env.FAST_MODEL_NAME;
+  const remoteAvailable = Boolean(process.env.AI_BASE_URL && process.env.AI_API_KEY && remoteModel);
+  const localBaseUrl = runtimeModelConfig.localBaseUrl.trim();
+  const localModel = runtimeModelConfig.localModel.trim();
+  const localAvailable = Boolean(localBaseUrl && localModel);
+  if (localOnly) {
+    return localAvailable ? [{ baseUrl: localBaseUrl, model: localModel, key: "", mode: "COBOL-Coder local model" }] : [];
+  }
+  return [
+    ...(remoteAvailable ? [{ baseUrl: process.env.AI_BASE_URL, model: remoteModel, key: process.env.AI_API_KEY, mode: "Configured model gateway" }] : []),
+    ...(localAvailable ? [{ baseUrl: localBaseUrl, model: localModel, key: "", mode: remoteAvailable ? "COBOL-Coder local fallback" : "COBOL-Coder (Ollama)" }] : [])
+  ];
+}
+
+function normalizeOpenAiBaseUrl(baseUrl) {
+  const trimmed = String(baseUrl || "").trim().replace(/\/+$/, "");
+  if (!trimmed) return "";
+  return /\/v1$/i.test(trimmed) ? `${trimmed}/` : `${trimmed}/v1/`;
+}
+
+function extractJsonObject(raw) {
+  const cleaned = String(raw || "")
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/^```(?:json)?\s*|\s*```$/g, "")
+    .trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf("{");
+    const end = cleaned.lastIndexOf("}");
+    if (start !== -1 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1));
+    }
+    throw new Error("Model output did not contain valid JSON.");
+  }
+}
+
+async function probeOllamaModels(baseUrl = runtimeModelConfig.localBaseUrl) {
+  const normalized = normalizeOpenAiBaseUrl(baseUrl);
+  const targetModel = runtimeModelConfig.localModel.trim();
+  if (!normalized) {
+    return {
+      configured: false,
+      reachable: false,
+      provider: "ollama-openai-compat",
+      huggingFaceRepo: DEFAULT_HF_COBOL_REPO,
+      recommendedOllamaModel: DEFAULT_OLLAMA_MODEL,
+      recommendedBaseUrl: DEFAULT_OLLAMA_BASE_URL,
+      baseUrl: "",
+      activeModel: targetModel,
+      availableModels: [],
+      modelInstalled: false,
+      pullCommand: `ollama pull ${targetModel || DEFAULT_OLLAMA_MODEL}`,
+      error: "LOCAL_MODEL_BASE_URL / LOCAL_MODEL_NAME not configured."
+    };
+  }
+  const availableModels = [];
+  let reachable = false;
+  let errorDetail = "";
+  try {
+    const res = await fetch(new URL("models", normalized), { signal: AbortSignal.timeout(1500) });
+    if (res.ok) {
+      reachable = true;
+      const body = await res.json().catch(() => ({}));
+      if (Array.isArray(body.data)) {
+        for (const item of body.data) {
+          if (item && typeof item.id === "string") availableModels.push(item.id);
+        }
+      }
+    } else {
+      errorDetail = `HTTP ${res.status} from ${normalized}models`;
+    }
+  } catch (err) {
+    errorDetail = err.message;
+  }
+  if (!reachable) {
+    try {
+      const origin = new URL(normalized).origin;
+      const tagRes = await fetch(`${origin}/api/tags`, { signal: AbortSignal.timeout(1500) });
+      if (tagRes.ok) {
+        reachable = true;
+        errorDetail = "";
+        const tagBody = await tagRes.json().catch(() => ({}));
+        if (Array.isArray(tagBody.models)) {
+          for (const item of tagBody.models) {
+            if (item && typeof item.name === "string" && !availableModels.includes(item.name)) availableModels.push(item.name);
+          }
+        }
+      }
+    } catch {}
+  }
+  const modelInstalled = Boolean(
+    targetModel && availableModels.some(m => m === targetModel || m.startsWith(`${targetModel}:`) || targetModel.startsWith(`${m}:`))
+  );
+  return {
+    configured: Boolean(normalized && targetModel),
+    reachable,
+    provider: "ollama-openai-compat",
+    huggingFaceRepo: DEFAULT_HF_COBOL_REPO,
+    recommendedOllamaModel: DEFAULT_OLLAMA_MODEL,
+    recommendedBaseUrl: DEFAULT_OLLAMA_BASE_URL,
+    baseUrl: normalized.replace(/\/$/, ""),
+    activeModel: targetModel,
+    availableModels,
+    modelInstalled,
+    pullCommand: `ollama pull ${targetModel || DEFAULT_OLLAMA_MODEL}`,
+    error: reachable ? (modelInstalled || !targetModel ? "" : `Model '${targetModel}' not pulled in Ollama yet.`) : errorDetail
+  };
+}
+
 async function askConfiguredModel(question, citations, localOnly) {
-  const remoteAvailable = Boolean(process.env.AI_BASE_URL && process.env.AI_API_KEY && process.env.FAST_MODEL_NAME);
-  const localAvailable = Boolean(process.env.LOCAL_MODEL_BASE_URL && process.env.LOCAL_MODEL_NAME);
-  const routes = localOnly
-    ? (localAvailable ? [{ baseUrl: process.env.LOCAL_MODEL_BASE_URL, model: process.env.LOCAL_MODEL_NAME, key: "", mode: "Configured local model" }] : [])
-    : [
-        ...(remoteAvailable ? [{ baseUrl: process.env.AI_BASE_URL, model: process.env.FAST_MODEL_NAME, key: process.env.AI_API_KEY, mode: "Configured model gateway" }] : []),
-        ...(localAvailable ? [{ baseUrl: process.env.LOCAL_MODEL_BASE_URL, model: process.env.LOCAL_MODEL_NAME, key: "", mode: remoteAvailable ? "Configured local-model fallback" : "Configured local model fallback" }] : [])
-      ];
+  const routes = getModelRoutes("fast", localOnly);
   if (!routes.length) return null;
-  const system = "Answer only from supplied COBOL code and business rules. Say when evidence is insufficient. Cite supplied file and line references.";
+  const system = "You are COBOL-Coder integrated inside Mango. Answer accurately from the supplied COBOL code and business rules. Explain legacy COBOL clearly, highlight data-type or arithmetic bugs when present, and cite file and line references.";
   const prompt = `Question: ${question}\n\nEvidence:\n${citations.map(item => `[${item.file}:${item.line}] ${item.excerpt}`).join("\n")}`;
   const failures = [];
   for (const route of routes) {
     try {
-      return { answer: await callModel(route.baseUrl, route.model, route.key, system, prompt), mode: route.mode };
+      return { answer: await callModel(route.baseUrl, route.model, route.key, system, prompt), mode: `${route.mode}: ${route.model}` };
     } catch (error) {
       failures.push(`${route.mode}: ${error.message}`);
     }
@@ -518,11 +634,12 @@ async function askConfiguredModel(question, citations, localOnly) {
   throw new Error(failures.join(" | "));
 }
 
-async function callModel(baseUrl, model, key, systemMessage, userMessage) {
-  if (!baseUrl || !model) return null;
-  const cacheKey = crypto.createHash("sha256").update(JSON.stringify([baseUrl, model, systemMessage, userMessage])).digest("hex");
-  if (modelCache.has(cacheKey)) return modelCache.get(cacheKey);
-  const url = new URL("chat/completions", baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`);
+async function callModel(baseUrl, model, key, systemMessage, userMessage, options = {}) {
+  const normalizedBase = normalizeOpenAiBaseUrl(baseUrl);
+  if (!normalizedBase || !model) return null;
+  const cacheKey = crypto.createHash("sha256").update(JSON.stringify([normalizedBase, model, systemMessage, userMessage])).digest("hex");
+  if (!options.bypassCache && modelCache.has(cacheKey)) return modelCache.get(cacheKey);
+  const url = new URL("chat/completions", normalizedBase);
   const response = await fetch(url, {
     method: "POST",
     headers: {
@@ -531,39 +648,45 @@ async function callModel(baseUrl, model, key, systemMessage, userMessage) {
     },
     body: JSON.stringify({
       model,
+      temperature: options.temperature ?? 0.2,
       messages: [
         { role: "system", content: systemMessage },
         { role: "user", content: userMessage }
       ]
     }),
-    signal: AbortSignal.timeout(25000)
+    signal: AbortSignal.timeout(options.timeoutMs || MODEL_TIMEOUT_MS)
   });
-  if (!response.ok) throw new Error(`Configured model gateway returned HTTP ${response.status}.`);
+  if (!response.ok) throw new Error(`Model endpoint returned HTTP ${response.status}.`);
   const result = await response.json();
   const answer = result.choices && result.choices[0] && result.choices[0].message && result.choices[0].message.content;
-  if (typeof answer !== "string" || !answer.trim()) throw new Error("Configured model gateway returned no response text.");
+  if (typeof answer !== "string" || !answer.trim()) throw new Error("Model endpoint returned no response text.");
   const text = answer.trim();
   if (modelCache.size >= 100) modelCache.delete(modelCache.keys().next().value);
   modelCache.set(cacheKey, text);
   return text;
 }
 
+async function tryCobolModelJson(kind, systemMessage, userMessage, localOnly = false) {
+  const routes = getModelRoutes(kind, localOnly);
+  for (const route of routes) {
+    try {
+      const raw = await callModel(route.baseUrl, route.model, route.key, systemMessage, userMessage, { temperature: 0.15 });
+      const parsed = extractJsonObject(raw);
+      return { parsed, modelUsed: `${route.mode}: ${route.model}` };
+    } catch {}
+  }
+  return null;
+}
+
 async function generateCandidates(localOnly) {
-  const remoteAvailable = Boolean(process.env.AI_BASE_URL && process.env.AI_API_KEY && process.env.STRONG_MODEL_NAME);
-  const localAvailable = Boolean(process.env.LOCAL_MODEL_BASE_URL && process.env.LOCAL_MODEL_NAME);
-  const routes = localOnly
-    ? (localAvailable ? [{ baseUrl: process.env.LOCAL_MODEL_BASE_URL, model: process.env.LOCAL_MODEL_NAME, key: "", mode: "Configured local fix-writing model" }] : [])
-    : [
-        ...(remoteAvailable ? [{ baseUrl: process.env.AI_BASE_URL, model: process.env.STRONG_MODEL_NAME, key: process.env.AI_API_KEY, mode: "Configured fix-writing model" }] : []),
-        ...(localAvailable ? [{ baseUrl: process.env.LOCAL_MODEL_BASE_URL, model: process.env.LOCAL_MODEL_NAME, key: "", mode: remoteAvailable ? "Configured local fix-writing fallback" : "Configured local fix-writing model" }] : [])
-      ];
+  const routes = getModelRoutes("strong", localOnly);
   const source = activeMainSource ? activeFiles.get(activeMainSource) : null;
   const prompt = `Return JSON only with exactly three candidates: {"candidates":[{"name":"...","description":"...","replacement":"..."}]}. Candidate replacement must be one COBOL COMPUTE statement correcting percentage conversion. The only allowed replacement forms are COMPUTE INTEREST-AMOUNT ROUNDED = LOAN-BALANCE * INTEREST-RATE / 100, COMPUTE INTEREST-AMOUNT ROUNDED = LOAN-BALANCE * (INTEREST-RATE / 100), or COMPUTE INTEREST-AMOUNT ROUNDED = LOAN-BALANCE * INTEREST-RATE * 0.01. Do not return full source. Current source:\n${source || "No main source"}`;
   const failures = [];
   for (const route of routes) {
     try {
-      const generated = await callModel(route.baseUrl, route.model, route.key, "You propose COBOL arithmetic fixes. Return only the requested JSON and do not claim tests were run.", prompt);
-      const parsed = JSON.parse(generated.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+      const generated = await callModel(route.baseUrl, route.model, route.key, "You are COBOL-Coder proposing COBOL arithmetic fixes. Return only the requested JSON and do not claim tests were run.", prompt);
+      const parsed = extractJsonObject(generated);
       const allowed = new Set(candidates.map(candidate => candidate.replacement));
       if (!Array.isArray(parsed.candidates) || parsed.candidates.length !== 3 || new Set(parsed.candidates.map(item => item && item.replacement)).size !== 3 || parsed.candidates.some(item => !item || typeof item.name !== "string" || typeof item.description !== "string" || !allowed.has(item.replacement))) {
         throw new Error("Fix model response did not contain exactly three safe, supported candidate patches.");
@@ -584,21 +707,14 @@ async function generateCandidates(localOnly) {
 }
 
 async function reviewCandidates(localOnly, candidateList) {
-  const remoteAvailable = Boolean(process.env.AI_BASE_URL && process.env.AI_API_KEY && process.env.REVIEW_MODEL_NAME);
-  const localAvailable = Boolean(process.env.LOCAL_MODEL_BASE_URL && process.env.LOCAL_MODEL_NAME);
-  const routes = localOnly
-    ? (localAvailable ? [{ baseUrl: process.env.LOCAL_MODEL_BASE_URL, model: process.env.LOCAL_MODEL_NAME, key: "" }] : [])
-    : [
-        ...(remoteAvailable ? [{ baseUrl: process.env.AI_BASE_URL, model: process.env.REVIEW_MODEL_NAME, key: process.env.AI_API_KEY }] : []),
-        ...(localAvailable ? [{ baseUrl: process.env.LOCAL_MODEL_BASE_URL, model: process.env.LOCAL_MODEL_NAME, key: "" }] : [])
-      ];
+  const routes = getModelRoutes("review", localOnly);
   for (const route of routes) {
     try {
       return await callModel(
         route.baseUrl,
         route.model,
         route.key,
-        "Review the proposed COBOL edits for obvious defects. Do not claim to have compiled or run tests. Test output, not this review, determines ranking and rule impact.",
+        "You are COBOL-Coder reviewing proposed COBOL edits for data-type safety and arithmetic defects. Do not claim to have compiled or run tests.",
         candidateList.map(item => `${item.name}: ${item.replacement}`).join("\n")
       );
     } catch (error) {
@@ -992,6 +1108,8 @@ async function runCandidates(weights, localOnly) {
     currentCandidates = demoDatatypeCandidates.map(c => ({ ...c }));
     currentCandidatesProjectId = activeProject;
     currentCandidatesSource = activeFiles.get(activeMainSource);
+    const modelReview = await reviewCandidates(localOnly, currentCandidates);
+    const hasModelReview = modelReview && !/unavailable|failed/i.test(modelReview);
     const results = currentCandidates.map(candidate => {
       const source = makeCandidateSource(candidate);
       const tests = candidate.mockTests.map(t => ({ ...t }));
@@ -1010,7 +1128,7 @@ async function runCandidates(weights, localOnly) {
         tests,
         ruleImpacts,
         score,
-        reviewNote: candidate.reviewNote,
+        reviewNote: hasModelReview ? `[COBOL-Coder] ${modelReview}` : candidate.reviewNote,
         blocked,
         canAccept,
         acceptReason: tests.some(test => test.status !== "Passed")
@@ -1021,8 +1139,12 @@ async function runCandidates(weights, localOnly) {
       };
     });
     return {
-      generationMode: "Pre-generated Mock AI Debugger (Input Data-Type Mismatch Demo)",
-      reviewNote: "Mock independent review verified NUMVAL + TEST-NUMVAL as the only safe PIC X -> PIC 9(7)V99 fix.",
+      generationMode: hasModelReview
+        ? `Mock Data-Type Bug + COBOL-Coder review (${runtimeModelConfig.localModel || "model"})`
+        : "Pre-generated Mock AI Debugger (Input Data-Type Mismatch Demo)",
+      reviewNote: hasModelReview
+        ? modelReview
+        : "Mock independent review verified NUMVAL + TEST-NUMVAL as the only safe PIC X -> PIC 9(7)V99 fix.",
       candidates: results.sort((a, b) => (b.score ?? -1) - (a.score ?? -1)).map((candidate, index) => ({ ...candidate, rank: candidate.score === null ? null : index + 1 }))
     };
   }
@@ -1219,6 +1341,8 @@ async function handle(req, res) {
         databaseStatus = db = `error: ${error.message}`;
       }
     }
+    const modelStatus = runtimeModelConfig.localBaseUrl ? await probeOllamaModels(runtimeModelConfig.localBaseUrl) : null;
+    const localConfigured = Boolean(runtimeModelConfig.localBaseUrl && runtimeModelConfig.localModel);
     return sendJson(res, 200, {
       app: "YAPBYTE ALPHONSO",
       cobolCompiler: cobc.exitCode === 0 ? "available" : "unavailable",
@@ -1228,19 +1352,59 @@ async function handle(req, res) {
       database: db,
       model: process.env.AI_API_KEY && process.env.AI_BASE_URL && process.env.FAST_MODEL_NAME
         ? "Configured gateway available when requested"
-        : process.env.LOCAL_MODEL_BASE_URL && process.env.LOCAL_MODEL_NAME
-          ? "Remote route unavailable; configured local-model fallback is active."
+        : localConfigured
+          ? (modelStatus?.reachable ? `COBOL-Coder connected (${runtimeModelConfig.localModel})` : `COBOL-Coder configured (${runtimeModelConfig.localModel}), Ollama offline; mock fallback active.`)
           : "No configured model; local retrieval fallback is active.",
-      localModel: process.env.LOCAL_MODEL_BASE_URL && process.env.LOCAL_MODEL_NAME ? "Configured" : "Not configured; retrieval-only fallback will be used.",
+      localModel: localConfigured
+        ? (modelStatus?.reachable ? (modelStatus.modelInstalled ? "Connected" : "Ollama reachable; model not pulled") : "Configured (Ollama offline)")
+        : "Not configured; retrieval-only fallback will be used.",
+      modelStatus: modelStatus || {
+        configured: false,
+        reachable: false,
+        huggingFaceRepo: DEFAULT_HF_COBOL_REPO,
+        recommendedOllamaModel: DEFAULT_OLLAMA_MODEL,
+        recommendedBaseUrl: DEFAULT_OLLAMA_BASE_URL,
+        pullCommand: `ollama pull ${DEFAULT_OLLAMA_MODEL}`
+      },
       routes: {
         fast: process.env.FAST_MODEL_NAME || "",
         strong: process.env.STRONG_MODEL_NAME || "",
         review: process.env.REVIEW_MODEL_NAME || "",
-        local: process.env.LOCAL_MODEL_NAME || ""
+        local: runtimeModelConfig.localModel || ""
       },
       tavus: Boolean(process.env.TAVUS_API_KEY && process.env.TAVUS_REPLICA_ID && process.env.TAVUS_PERSONA_ID),
       sampleLabel: "sample/mock data"
     });
+  }
+  if (req.method === "GET" && url.pathname === "/api/model/status") {
+    return sendJson(res, 200, await probeOllamaModels(runtimeModelConfig.localBaseUrl));
+  }
+  if (req.method === "POST" && url.pathname === "/api/model/config") {
+    const body = await readJsonBody(req);
+    if (body.baseUrl !== undefined) runtimeModelConfig.localBaseUrl = String(body.baseUrl || "").trim();
+    if (body.model !== undefined) runtimeModelConfig.localModel = String(body.model || "").trim();
+    modelCache.clear();
+    return sendJson(res, 200, await probeOllamaModels(runtimeModelConfig.localBaseUrl));
+  }
+  if (req.method === "POST" && url.pathname === "/api/model/test") {
+    const body = await readJsonBody(req).catch(() => ({}));
+    const baseUrl = String(body.baseUrl || runtimeModelConfig.localBaseUrl || DEFAULT_OLLAMA_BASE_URL).trim();
+    const model = String(body.model || runtimeModelConfig.localModel || DEFAULT_OLLAMA_MODEL).trim();
+    const prompt = String(body.prompt || "In one short sentence, explain why MOVE PIC X(10) TO PIC 9(7)V99 causes a COBOL bug.").trim();
+    const started = Date.now();
+    try {
+      const reply = await callModel(baseUrl, model, "", "You are COBOL-Coder, an expert COBOL maintenance assistant.", prompt, { bypassCache: true, timeoutMs: 25000 });
+      return sendJson(res, 200, { ok: true, model, baseUrl: normalizeOpenAiBaseUrl(baseUrl).replace(/\/$/, ""), latencyMs: Date.now() - started, reply });
+    } catch (error) {
+      return sendJson(res, 502, {
+        ok: false,
+        model,
+        baseUrl,
+        latencyMs: Date.now() - started,
+        error: error.message,
+        hint: `Install Ollama and run: ollama pull ${model}`
+      });
+    }
   }
   if (req.method === "GET" && url.pathname === "/api/project") return sendJson(res, 200, makeProject());
   if (req.method === "GET" && url.pathname === "/api/audit") return sendJson(res, 200, { events: await getAudit(), storage: pool ? databaseStatus : "In memory only; lost when server stops." });
@@ -1253,18 +1417,31 @@ async function handle(req, res) {
     if (!process.env.TAVUS_API_KEY || !process.env.TAVUS_REPLICA_ID || !process.env.TAVUS_PERSONA_ID) {
       const mainCode = activeFiles.get(activeMainSource) || Array.from(activeFiles.values())[0] || "";
       const analysis = analyzeCobolWorkflow(mainCode, activeMainSource || "program.cbl");
+      let scriptLines = [
+        `Hi! I'm reviewing ${activeName} (${activeMainSource || "COBOL source"}).`,
+        `Issue spotted on line ${analysis.patch.beforeLine}: ${analysis.bugTitle}.`,
+        analysis.story.narrative,
+        `Recommended fix: ${analysis.patch.explanation}`
+      ];
+      let modelUsed = "Mock Demo Persona";
+      const aiScript = await tryCobolModelJson(
+        "fast",
+        "Return JSON only: {\"scriptLines\":[\"line 1\",\"line 2\",\"line 3\",\"line 4\"]}. Write 4 concise spoken sentences explaining this COBOL program and bug.",
+        `Project: ${activeName}\nQuestion: ${question || "Explain this COBOL code"}\nSource:\n${projectContext.slice(0, 4000)}`,
+        activeLocalOnly
+      );
+      if (aiScript?.parsed && Array.isArray(aiScript.parsed.scriptLines) && aiScript.parsed.scriptLines.length >= 2) {
+        scriptLines = aiScript.parsed.scriptLines.slice(0, 5).map(item => String(item));
+        modelUsed = aiScript.modelUsed;
+      }
       return sendJson(res, 200, {
         mock: true,
-        personaName: "Mango AI Explainer (Demo Video Call)",
+        personaName: `Mango AI Explainer (${modelUsed})`,
+        modelUsed,
         project: activeName,
         question: question || "Walk me through the bug in this COBOL code",
-        summary: analysis.story.narrative,
-        scriptLines: [
-          `Hi! I'm reviewing ${activeName} (${activeMainSource || "COBOL source"}).`,
-          `Issue spotted on line ${analysis.patch.beforeLine}: ${analysis.bugTitle}.`,
-          analysis.story.narrative,
-          `Recommended fix: ${analysis.patch.explanation}`
-        ]
+        summary: scriptLines.join(" "),
+        scriptLines
       });
     }
     const conversationalContext = [
@@ -1310,7 +1487,24 @@ async function handle(req, res) {
       .filter(([filePath]) => filePath !== activeMainSource)
       .map(([, content]) => content);
     const analysis = analyzeCobolWorkflow(code, String(body.filename || activeMainSource || "snippet.cbl"), extraFiles);
-    return sendJson(res, 200, analysis);
+    let modelUsed = "Deterministic / Mock Analyzer";
+    if (!body.mockOnly) {
+      const ai = await tryCobolModelJson(
+        "fast",
+        "You are COBOL-Coder. Return JSON only: {\"bugTitle\":\"...\",\"bugDetail\":\"...\",\"narrative\":\"...\",\"patchExplanation\":\"...\",\"afterText\":\"...\"}. Explain the COBOL code like a clear story and give a safe fix.",
+        `COBOL source (${analysis.filename}):\n${code.slice(0, 6000)}\n\nStatic hint: ${analysis.bugTitle} at line ${analysis.patch.beforeLine}.`,
+        Boolean(body.localOnly || activeLocalOnly)
+      );
+      if (ai?.parsed) {
+        if (typeof ai.parsed.bugTitle === "string" && ai.parsed.bugTitle.trim()) analysis.bugTitle = ai.parsed.bugTitle.trim().slice(0, 140);
+        if (typeof ai.parsed.bugDetail === "string" && ai.parsed.bugDetail.trim()) analysis.bugDetail = ai.parsed.bugDetail.trim().slice(0, 600);
+        if (typeof ai.parsed.narrative === "string" && ai.parsed.narrative.trim()) analysis.story.narrative = ai.parsed.narrative.trim().slice(0, 800);
+        if (typeof ai.parsed.patchExplanation === "string" && ai.parsed.patchExplanation.trim()) analysis.patch.explanation = ai.parsed.patchExplanation.trim().slice(0, 400);
+        if (typeof ai.parsed.afterText === "string" && ai.parsed.afterText.trim()) analysis.patch.afterText = ai.parsed.afterText.trim().slice(0, 600);
+        modelUsed = ai.modelUsed;
+      }
+    }
+    return sendJson(res, 200, { ...analysis, modelUsed });
   }
 
   if (req.method === "POST" && url.pathname === "/api/upload") {
@@ -1581,7 +1775,22 @@ async function handle(req, res) {
     if (activeProject === "demo-datatype-bug") {
       const loan = activeLoans.find(item => item.id === body.loanId) || activeLoans[0];
       if (!loan) return sendJson(res, 400, { error: "Choose one of the sample loan records." });
-      return sendJson(res, 200, buildDatatypeStory(loan));
+      const story = buildDatatypeStory(loan);
+      const sourceText = Array.from(activeFiles.entries()).map(([f, c]) => `${f}:\n${c}`).join("\n\n");
+      const ai = await tryCobolModelJson(
+        "fast",
+        "You are COBOL-Coder explaining legacy COBOL like a story. Return JSON only: {\"aiNarrative\":\"...\",\"sceneNotes\":[\"...\",\"...\"]}.",
+        `Explain ${loan.id} (balance=${loan.balance}, rate=${loan.rate}) flowing through:\n${sourceText.slice(0, 4000)}`,
+        activeLocalOnly
+      );
+      if (ai?.parsed && typeof ai.parsed.aiNarrative === "string" && ai.parsed.aiNarrative.trim()) {
+        story.aiNarrative = ai.parsed.aiNarrative.trim().slice(0, 900);
+        story.mode = `COBOL-Coder Story (${ai.modelUsed})`;
+        story.modelUsed = ai.modelUsed;
+      } else {
+        story.modelUsed = "Mock AI Story Engine";
+      }
+      return sendJson(res, 200, story);
     }
     if (activeProject !== "sample-loan") return sendJson(res, 409, { error: "Loan story mode uses only the bundled sample loan records. Load the sample project to run the real sample replay." });
     const compiler = await runProcess(COBOL_COMPILER, ["--version"], "", 10000, undefined, getCompilerEnvironment());

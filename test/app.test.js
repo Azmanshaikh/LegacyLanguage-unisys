@@ -331,3 +331,91 @@ test("mock 3-minute demo endpoints (workflow, datatype bug, story, video call, s
   assert.equal(sampleFallbackStory.status, 200);
   assert.equal(sampleFallbackStory.body.flowchart.length, 4);
 });
+
+test("COBOL-Coder Ollama integration works across status, test, ask, workflow, story, fixes, and video-call", async () => {
+  const ollamaRequests = [];
+  const mockOllama = http.createServer(async (req, res) => {
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    const bodyText = Buffer.concat(chunks).toString("utf8");
+    ollamaRequests.push({ method: req.method, url: req.url });
+    res.setHeader("Content-Type", "application/json");
+    if (req.url === "/v1/models") {
+      return res.end(JSON.stringify({ data: [{ id: "sammcj/qwen2.5-cobol-coder-7b-instruct" }] }));
+    }
+    if (req.url === "/v1/chat/completions") {
+      const payload = JSON.parse(bodyText);
+      const sys = payload.messages?.[0]?.content || "";
+      const user = payload.messages?.[1]?.content || "";
+      let content = "COBOL-Coder verified explanation.";
+      if (sys.includes("scriptLines")) {
+        content = JSON.stringify({ scriptLines: ["COBOL-Coder line 1", "COBOL-Coder line 2", "COBOL-Coder line 3"] });
+      } else if (sys.includes("bugTitle")) {
+        content = JSON.stringify({
+          bugTitle: "COBOL-Coder: Alphanumeric MOVE into PIC 9",
+          bugDetail: "RAW-RATE-INPUT PIC X(5) moved directly to INTEREST-RATE PIC 9V99.",
+          narrative: "COBOL-Coder explains the old code step by step.",
+          patchExplanation: "Use TEST-NUMVAL + NUMVAL.",
+          afterText: "IF FUNCTION TEST-NUMVAL(RAW-RATE-INPUT) = 0\n    COMPUTE INTEREST-RATE = FUNCTION NUMVAL(RAW-RATE-INPUT)\nEND-IF"
+        });
+      } else if (sys.includes("aiNarrative")) {
+        content = JSON.stringify({ aiNarrative: `COBOL-Coder live story for ${user.slice(0, 20)}` });
+      }
+      return res.end(JSON.stringify({ choices: [{ message: { content } }] }));
+    }
+    res.statusCode = 404;
+    res.end("{}");
+  });
+
+  await new Promise(resolve => mockOllama.listen(0, "127.0.0.1", resolve));
+  const ollamaPort = mockOllama.address().port;
+  try {
+    const cfg = await post("/api/model/config", {
+      baseUrl: `http://127.0.0.1:${ollamaPort}/v1`,
+      model: "sammcj/qwen2.5-cobol-coder-7b-instruct"
+    });
+    assert.equal(cfg.status, 200);
+    assert.equal(cfg.body.reachable, true);
+    assert.equal(cfg.body.modelInstalled, true);
+    assert.equal(cfg.body.huggingFaceRepo, "Fsoft-AIC/COBOL-Coder-7B-Instruct");
+
+    const statusRes = await (await fetch(`${baseUrl}/api/model/status`)).json();
+    assert.equal(statusRes.reachable, true);
+    assert.ok(statusRes.availableModels.includes("sammcj/qwen2.5-cobol-coder-7b-instruct"));
+
+    const testRes = await post("/api/model/test", {});
+    assert.equal(testRes.status, 200);
+    assert.equal(testRes.body.ok, true);
+    assert.match(testRes.body.reply, /COBOL-Coder/);
+
+    await post("/api/demo-datatype-project", {});
+
+    const wf = await post("/api/workflow-analyze", {
+      code: "01 RAW-RATE-INPUT PIC X(5).\n01 INTEREST-RATE PIC 9V99.\nMOVE RAW-RATE-INPUT TO INTEREST-RATE"
+    });
+    assert.equal(wf.status, 200);
+    assert.match(wf.body.bugTitle, /COBOL-Coder/);
+    assert.match(wf.body.modelUsed, /sammcj\/qwen2\.5-cobol-coder-7b-instruct/);
+
+    const story = await post("/api/story", { loanId: "LOAN-101" });
+    assert.equal(story.status, 200);
+    assert.match(story.body.aiNarrative, /COBOL-Coder live story/);
+    assert.match(story.body.modelUsed, /sammcj\/qwen2\.5-cobol-coder-7b-instruct/);
+
+    const ask = await post("/api/ask", { question: "Why does RAW-BALANCE-INPUT fail?" });
+    assert.equal(ask.status, 200);
+    assert.match(ask.body.mode, /sammcj\/qwen2\.5-cobol-coder-7b-instruct/);
+
+    const fixes = await post("/api/fixes", { weights: { compile: 30, tests: 50, rules: 20 } });
+    assert.equal(fixes.status, 200);
+    assert.match(fixes.body.candidates[0].reviewNote, /\[COBOL-Coder\]/);
+
+    const video = await post("/api/video-call", { question: "Explain" });
+    assert.equal(video.status, 200);
+    assert.deepEqual(video.body.scriptLines, ["COBOL-Coder line 1", "COBOL-Coder line 2", "COBOL-Coder line 3"]);
+    assert.ok(ollamaRequests.some(r => r.url === "/v1/chat/completions"));
+  } finally {
+    await post("/api/model/config", { baseUrl: "", model: "" });
+    await new Promise(resolve => mockOllama.close(resolve));
+  }
+});
